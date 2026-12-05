@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hand Scroll — Gesture Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #0a0a0f;
+      --bg-surface: #11111a;
+      --bg-elevated: #181824;
+      --fg-primary: #e8e8f0;
+      --fg-muted: #7a7a8c;
+      --fg-subtle: #4a4a5c;
+      --accent-cyan: #00d4aa;
+      --accent-cyan-dim: #00d4aa40;
+      --accent-amber: #ffb800;
+      --accent-amber-dim: #ffb80040;
+      --accent-rose: #ff4d6a;
+      --accent-rose-dim: #ff4d6a40;
+      --accent-violet: #a855f7;
+      --accent-violet-dim: #a855f740;
+      --border-subtle: #2a2a3a;
+      --border-focus: #00d4aa;
+      --shadow-soft: rgba(0, 0, 0, 0.4);
+      --shadow-glow: rgba(0, 212, 170, 0.15);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 16px;
+      --transition-fast: 120ms ease;
+      --transition-normal: 200ms ease;
+      --transition-slow: 350ms ease;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg-deep: #f5f5fa;
+        --bg-surface: #ffffff;
+        --bg-elevated: #fafafa;
+        --fg-primary: #1a1a2e;
+        --fg-muted: #6a6a7c;
+        --fg-subtle: #aaaab8;
+        --border-subtle: #e0e0ec;
+        --shadow-soft: rgba(0, 0, 0, 0.08);
+        --shadow-glow: rgba(0, 212, 170, 0.25);
+      }
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-deep);
+      color: var(--fg-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Animated background */
+    .bg-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+    }
+
+    .bg-gradient {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -20%, var(--accent-cyan-dim), transparent 70%),
+        radial-gradient(ellipse 60% 40% at 80% 120%, var(--accent-violet-dim), transparent 60%),
+        radial-gradient(ellipse 40% 30% at -10% 80%, var(--accent-amber-dim), transparent 50%),
+        var(--bg-deep);
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--border-subtle) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border-subtle) 1px, transparent 1px);
+      background-size: 60px 60px;
+      opacity: 0.3;
+      animation: grid-drift 20s linear infinite;
+    }
+
+    @keyframes grid-drift {
+      0% { transform: translate(0, 0); }
+      100% { transform: translate(60px, 60px); }
+    }
+
+    .bg-orbs {
+      position: absolute;
+      inset: 0;
+    }
+
+    .orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.4;
+      animation: orb-float 15s ease-in-out infinite;
+    }
+
+    .orb-1 { width: 300px; height: 300px; background: var(--accent-cyan); top: -100px; left: -100px; animation-delay: 0s; }
+    .orb-2 { width: 200px; height: 200px; background: var(--accent-violet); bottom: -50px; right: -50px; animation-delay: -5s; }
+    .orb-3 { width: 150px; height: 150px; background: var(--accent-amber); top: 40%; left: 10%; animation-delay: -10s; }
+
+    @keyframes orb-float {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      25% { transform: translate(30px, -20px) scale(1.1); }
+      50% { transform: translate(-20px, 30px) scale(0.95); }
+      75% { transform: translate(20px, 20px) scale(1.05); }
+    }
+
+    /* Main layout */
+    .app {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      min-height: 100vh;
+      gap: 24px;
+      padding: 24px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      height: fit-content;
+      max-height: 100vh;
+      position: sticky;
+      top: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, var(--accent-cyan), var(--accent-violet));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 20px var(--shadow-glow);
+    }
+
+    .brand-icon svg {
+      width: 24px;
+      height: 24px;
+      stroke: var(--bg-deep);
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .brand-name {
+      font-weight: 700;
+      font-size: 1.125rem;
+      letter-spacing: -0.02em;
+      color: var(--fg-primary);
+    }
+
+    .brand-tagline {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent-cyan);
+      font-weight: 500;
+    }
+
+    /* Status panel */
+    .status-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .status-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--fg-muted);
+      font-weight: 500;
+    }
+
+    .status-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--fg-primary);
+    }
+
+    .status-value.active {
+      color: var(--accent-cyan);
+    }
+
+    .status-value.paused {
+      color: var(--accent-amber);
+    }
+
+    .status-value.error {
+      color: var(--accent-rose);
+    }
+
+    .indicator {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--fg-subtle);
+      transition: all var(--transition-fast);
+    }
+
+    .indicator.active {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 12px var(--accent-cyan);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    .indicator.paused {
+      background: var(--accent-amber);
+      box-shadow: 0 0 12px var(--accent-amber);
+    }
+
+    .indicator.error {
+      background: var(--accent-rose);
+      box-shadow: 0 0 12px var(--accent-rose);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(1.1); }
+    }
+
+    /* Gesture reference */
+    .gesture-ref {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 20px;
+    }
+
+    .gesture-ref h3 {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--fg-muted);
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .gesture-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .gesture-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      transition: all var(--transition-fast);
+    }
+
+    .gesture-item:hover {
+      border-color: var(--accent-cyan);
+      background: var(--bg-surface);
+    }
+
+    .gesture-item.active {
+      border-color: var(--accent-cyan);
+      background: var(--accent-cyan-dim);
+    }
+
+    .gesture-icon {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+      background: var(--bg-deep);
+      color: var(--fg-muted);
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+
+    .gesture-item.active .gesture-icon {
+      background: var(--accent-cyan);
+      color: var(--bg-deep);
+    }
+
+    .gesture-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .gesture-name {
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--fg-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .gesture-desc {
+      font-size: 0.65rem;
+      color: var(--fg-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Main content */
+    .main {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Camera preview */
+    .preview-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .preview-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    .preview-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--fg-primary);
+    }
+
+    .preview-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .preview-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: transparent;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--fg-muted);
+      font-size: 0.75rem;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .preview-toggle:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .preview-toggle.active {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      color: var(--bg-deep);
+    }
+
+    .preview-canvas {
+      width: 100%;
+      aspect-ratio: 4/3;
+      background: var(--bg-deep);
+      display: block;
+    }
+
+    .preview-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 40px;
+      text-align: center;
+    }
+
+    .preview-placeholder.hidden {
+      display: none;
+    }
+
+    .placeholder-icon {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      background: var(--bg-elevated);
+      border: 2px dashed var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: rotate-slow 20s linear infinite;
+    }
+
+    .placeholder-icon svg {
+      width: 40px;
+      height: 40px;
+      stroke: var(--fg-subtle);
+    }
+
+    @keyframes rotate-slow {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .placeholder-text {
+      font-size: 1rem;
+      color: var(--fg-muted);
+      max-width: 280px;
+      line-height: 1.5;
+    }
+
+    .placeholder-text strong {
+      color: var(--fg-primary);
+    }
+
+    /* Metrics panel */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 16px;
+    }
+
+    .metric-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: all var(--transition-fast);
+    }
+
+    .metric-card:hover {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 8px 30px var(--shadow-soft);
+    }
+
+    .metric-card.primary {
+      border-color: var(--accent-cyan);
+      background: var(--accent-cyan-dim);
+    }
+
+    .metric-label {
+      font-size: 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--fg-muted);
+      font-weight: 600;
+    }
+
+    .metric-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--fg-primary);
+      line-height: 1.1;
+    }
+
+    .metric-card.primary .metric-value {
+      color: var(--accent-cyan);
+    }
+
+    .metric-unit {
+      font-size: 0.75rem;
+      color: var(--fg-muted);
+      font-weight: 400;
+    }
+
+    .metric-bar {
+      height: 4px;
+      background: var(--bg-elevated);
+      border-radius: 2px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+
+    .metric-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-violet));
+      border-radius: 2px;
+      transition: width var(--transition-normal);
+      width: 0%;
+    }
+
+    /* Settings panel */
+    .settings-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    .settings-title {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--fg-primary);
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      padding: 20px;
+    }
+
+    .setting-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .setting-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--fg-muted);
+      font-weight: 500;
+    }
+
+    .setting-control {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .setting-input {
+      flex: 1;
+      padding: 10px 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--fg-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.875rem;
+      transition: all var(--transition-fast);
+    }
+
+    .setting-input:focus {
+      outline: none;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px var(--accent-cyan-dim);
+    }
+
+    .setting-input::placeholder {
+      color: var(--fg-subtle);
+    }
+
+    .setting-slider {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: var(--bg-elevated);
+      border-radius: 3px;
+      outline: none;
+    }
+
+    .setting-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      cursor: pointer;
+      transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .setting-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+      box-shadow: 0 0 12px var(--accent-cyan);
+    }
+
+    .setting-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .setting-select {
+      flex: 1;
+      padding: 10px 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--fg-primary);
+      font-family: inherit;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .setting-select:focus {
+      outline: none;
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 3px var(--accent-cyan-dim);
+    }
+
+    .setting-checkbox {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .setting-checkbox input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .checkbox-box {
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all var(--transition-fast);
+      flex-shrink: 0;
+    }
+
+    .setting-checkbox:hover .checkbox-box {
+      border-color: var(--accent-cyan);
+    }
+
+    .setting-checkbox input:checked + .checkbox-box {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+    }
+
+    .checkbox-box svg {
+      width: 12px;
+      height: 12px;
+      stroke: var(--bg-deep);
+      stroke-width: 3;
+    }
+
+    .checkbox-label {
+      font-size: 0.85rem;
+      color: var(--fg-primary);
+      font-weight: 400;
+    }
+
+    /* Action buttons */
+    .actions-section {
+      display: flex;
+      gap: 12px;
+      padding: 0 4px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: var(--radius-md);
+      font-family: inherit;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: all var(--transition-fast);
+      text-decoration: none;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-cyan), #00b894);
+      color: var(--bg-deep);
+      box-shadow: 0 4px 20px var(--shadow-glow);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 30px var(--shadow-glow);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: var(--bg-elevated);
+      color: var(--fg-primary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-surface);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .btn-danger {
+      background: var(--bg-elevated);
+      color: var(--accent-rose);
+      border: 1px solid var(--accent-rose-dim);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--accent-rose-dim);
+      border-color: var(--accent-rose);
+    }
+
+    .btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* Log panel */
+    .log-section {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 200px;
+      max-height: 300px;
+    }
+
+    .log-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+    }
+
+    .log-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--fg-muted);
+      font-weight: 600;
+    }
+
+    .log-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .log-btn {
+      padding: 6px 10px;
+      background: transparent;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--fg-muted);
+      font-size: 0.7rem;
+      font-family: inherit;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .log-btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .log-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      line-height: 1.6;
+      color: var(--fg-muted);
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 8px;
+      padding: 2px 0;
+      border-bottom: 1px solid var(--border-subtle);
+      opacity: 0;
+      animation: log-appear 0.3s ease forwards;
+    }
+
+    @keyframes log-appear {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .log-time {
+      color: var(--fg-subtle);
+      flex-shrink: 0;
+    }
+
+    .log-level {
+      text-transform: uppercase;
+      font-weight: 500;
+      flex-shrink: 0;
+      min-width: 45px;
+    }
+
+    .log-level.info { color: var(--accent-cyan); }
+    .log-level.warn { color: var(--accent-amber); }
+    .log-level.error { color: var(--accent-rose); }
+    .log-level.debug { color: var(--fg-subtle); }
+
+    .log-message {
+      color: var(--fg-primary);
+      word-break: break-word;
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .app {
+        grid-template-columns: 1fr;
+        padding: 16px;
+        gap: 16px;
+      }
+
+      .sidebar {
+        position: static;
+        max-height: none;
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+
+      .brand {
+        border-bottom: none;
+        border-right: 1px solid var(--border-subtle);
+        padding-bottom: 0;
+        padding-right: 20px;
+        flex-shrink: 0;
+      }
+
+      .status-panel, .gesture-ref {
+        flex: 1;
+        min-width: 200px;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+
+    @media (max-width: 768px) {
+      .sidebar {
+        flex-direction: column;
+      }
+
+      .brand {
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
+        padding-right: 0;
+        padding-bottom: 16px;
+      }
+
+      .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .settings-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .actions-section {
+        flex-direction: column;
+      }
+
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-canvas">
+    <div class="bg-gradient"></div>
+    <div class="bg-grid"></div>
+    <div class="bg-orbs">
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+      <div class="orb orb-3"></div>
+    </div>
+  </div>
+
+  <div class="app">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 12a4 4 0 0 1 4-4H8"/>
+            <path d="M12 8V4H8"/>
+            <path d="M16 16a4 4 0 0 1-4 4h4"/>
+            <path d="M12 20v4h4"/>
+            <path d="M4 8a4 4 0 0 1 4-4h4"/>
+            <path d="M4 12v-4h4"/>
+            <path d="M20 8a4 4 0 0 0-4 4h-4"/>
+            <path d="M20 12v4h-4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Hand Scroll</span>
+          <span class="brand-tagline">Gesture Control</span>
+        </div>
+      </div>
+
+      <div class="status-panel">
+        <div class="status-row">
+          <span class="status-label">Status</span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <div id="statusIndicator" class="indicator"></div>
+            <span id="statusValue" class="status-value">STOPPED</span>
+          </div>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Gesture</span>
+          <span id="currentGesture" class="status-value">none</span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Speed</span>
+          <span id="currentSpeed" class="status-value">0.0 n/s</span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Pinch Boost</span>
+          <span id="pinchBoost" class="status-value">1.0x</span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">Backend</span>
+          <span id="backendName" class="status-value">auto</span>
+        </div>
+        <div class="status-row">
+          <span class="status-label">FPS</span>
+          <span id="currentFPS" class="status-value">0.0</span>
+        </div>
+      </div>
+
+      <div class="gesture-ref">
+        <h3>Gestures</h3>
+        <div class="gesture-list" id="gestureList">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main content -->
+    <main class="main">
+      <!-- Camera Preview -->
+      <section class="preview-section">
+        <div class="preview-header">
+          <span class="preview-title">Camera Preview</span>
+          <div class="preview-controls">
+            <button id="previewToggle" class="preview-toggle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+              <span>Show</span>
+            </button>
+          </div>
+        </div>
+        <canvas id="previewCanvas" class="preview-canvas" width="640" height="480"></canvas>
+        <div id="previewPlaceholder" class="preview-placeholder">
+          <div class="placeholder-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+          </div>
+          <p class="placeholder-text">Preview disabled. Click <strong>Show</strong> to start camera feed.</p>
+        </div>
+      </section>
+
+      <!-- Metrics -->
+      <section class="metrics-grid" aria-label="Performance metrics">
+        <article class="metric-card primary">
+          <span class="metric-label">Scroll Speed</span>
+          <span class="metric-value" id="metricSpeed">0.0<span class="metric-unit"> n/s</span></span>
+          <div class="metric-bar"><div class="metric-bar-fill" id="speedBar" style="width: 0%"></div></div>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Frame Rate</span>
+          <span class="metric-value" id="metricFPS">0.0<span class="metric-unit"> fps</span></span>
+          <div class="metric-bar"><div class="metric-bar-fill" id="fpsBar" style="width: 0%"></div></div>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Pinch Throttle</span>
+          <span class="metric-value" id="metricPinch">0%<span class="metric-unit"></span></span>
+          <div class="metric-bar"><div class="metric-bar-fill" id="pinchBar" style="width: 0%"></div></div>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Total Notches</span>
+          <span class="metric-value" id="metricNotches">0<span class="metric-unit"></span></span>
+        </article>
+      </section>
+
+      <!-- Settings -->
+      <section class="settings-section">
+        <div class="settings-header">
+          <span class="settings-title">Settings</span>
+        </div>
+        <div class="settings-grid">
+          <div class="setting-group">
+            <span class="setting-label">Camera Index</span>
+            <input type="number" id="settingCamera" class="setting-input" value="0" min="0" max="10" placeholder="0">
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Resolution</span>
+            <div class="setting-control">
+              <input type="number" id="settingWidth" class="setting-input" value="640" min="320" max="1920" step="160" placeholder="Width">
+              <span style="color: var(--fg-subtle);">×</span>
+              <input type="number" id="settingHeight" class="setting-input" value="480" min="240" max="1080" step="120" placeholder="Height">
+            </div>
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Target FPS</span>
+            <input type="number" id="settingFPS" class="setting-input" value="30" min="15" max="60" placeholder="30">
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Scroll Speed</span>
+            <input type="range" id="settingSpeed" class="setting-slider" min="1" max="50" step="0.5" value="5">
+            <span id="speedValue" style="font-family: 'JetBrains Mono', monospace; font-size: 0.875rem; min-width: 40px; text-align: right;">5.0</span>
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Ramp Time</span>
+            <input type="range" id="settingRamp" class="setting-slider" min="0.1" max="2" step="0.1" value="0.6">
+            <span id="rampValue" style="font-family: 'JetBrains Mono', monospace; font-size: 0.875rem; min-width: 40px; text-align: right;">0.6s</span>
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Pinch Boost</span>
+            <input type="range" id="settingPinchBoost" class="setting-slider" min="1" max="5" step="0.1" value="2.5">
+            <span id="pinchBoostValue" style="font-family: 'JetBrains Mono', monospace; font-size: 0.875rem; min-width: 40px; text-align: right;">2.5x</span>
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Debounce Frames</span>
+            <input type="number" id="settingDebounce" class="setting-input" value="3" min="1" max="10" placeholder="3">
+          </div>
+          <div class="setting-group">
+            <span class="setting-label">Backend</span>
+            <select id="settingBackend" class="setting-select">
+              <option value="auto">Auto</option>
+              <option value="uinput">uinput (Linux)</option>
+              <option value="pyautogui">PyAutoGUI</option>
+              <option value="none">None (Dry Run)</option>
+            </select>
+          </div>
+          <div class="setting-group">
+            <label class="setting-checkbox">
+              <input type="checkbox" id="settingInvert" value="invert">
+              <div class="checkbox-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+              <span class="checkbox-label">Invert Scroll</span>
+            </label>
+          </div>
+          <div class="setting-group">
+            <label class="setting-checkbox">
+              <input type="checkbox" id="settingMirror" value="mirror" checked>
+              <div class="checkbox-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+              <span class="checkbox-label">Mirror Preview</span>
+            </label>
+          </div>
+          <div class="setting-group">
+            <label class="setting-checkbox">
+              <input type="checkbox" id="settingNoDownload" value="no-download">
+              <div class="checkbox-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></div>
+              <span class="checkbox-label">No Auto-Download</span>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Actions -->
+      <section class="actions-section">
+        <button id="btnStart" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          <span>Start Scrolling</span>
+        </button>
+        <button id="btnStop" class="btn btn-danger" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"></rect></svg>
+          <span>Stop</span>
+        </button>
+        <button id="btnTest" class="btn btn-secondary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M12 1v2"></path><path d="M12 21v2"></path><path d="M4.22 4.22l1.42 1.42"></path><path d="M18.36 18.36l1.42 1.42"></path><path d="M1 12h2"></path><path d="M21 12h2"></path><path d="M4.22 19.78l1.42-1.42"></path><path d="M18.36 5.64l1.42-1.42"></path></svg>
+          <span>Test Backend</span>
+        </button>
+      </section>
+
+      <!-- Log -->
+      <section class="log-section">
+        <div class="log-header">
+          <span class="log-title">Activity Log</span>
+          <div class="log-actions">
+            <button id="btnClearLog" class="log-btn">Clear</button>
+            <button id="btnCopyLog" class="log-btn">Copy</button>
+          </div>
+        </div>
+        <div id="logContent" class="log-content"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // Gesture definitions
+    const GESTURES = [
+      { id: 'none', icon: '✋', name: 'No Gesture', desc: 'Hand not detected or unclear pose' },
+      { id: 'scroll_down', icon: '☝️', name: 'Scroll Down', desc: 'Index finger extended only' },
+      { id: 'scroll_up', icon: '✌️', name: 'Scroll Up', desc: 'Index + middle fingers extended' },
+      { id: 'fist', icon: '✊', name: 'Fist (Pause)', desc: 'All fingers folded' },
+      { id: 'open_hand', icon: '✋', name: 'Open Hand (Pause)', desc: 'All four fingers extended' },
+      { id: 'pinch', icon: '🤏', name: 'Pinch Boost', desc: 'Thumb + index pinch while scrolling' },
+    ];
+
+    // State
+    let ws = null;
+    let previewEnabled = false;
+    let animationId = null;
+    let isRunning = false;
+
+    // DOM elements
+    const elements = {
+      statusIndicator: document.getElementById('statusIndicator'),
+      statusValue: document.getElementById('statusValue'),
+      currentGesture: document.getElementById('currentGesture'),
+      currentSpeed: document.getElementById('currentSpeed'),
+      pinchBoost: document.getElementById('pinchBoost'),
+      backendName: document.getElementById('backendName'),
+      currentFPS: document.getElementById('currentFPS'),
+      gestureList: document.getElementById('gestureList'),
+      previewCanvas: document.getElementById('previewCanvas'),
+      previewPlaceholder: document.getElementById('previewPlaceholder'),
+      previewToggle: document.getElementById('previewToggle'),
+      metricSpeed: document.getElementById('metricSpeed'),
+      metricFPS: document.getElementById('metricFPS'),
+      metricPinch: document.getElementById('metricPinch'),
+      metricNotches: document.getElementById('metricNotches'),
+      speedBar: document.getElementById('speedBar'),
+      fpsBar: document.getElementById('fpsBar'),
+      pinchBar: document.getElementById('pinchBar'),
+      logContent: document.getElementById('logContent'),
+      btnStart: document.getElementById('btnStart'),
+      btnStop: document.getElementById('btnStop'),
+      btnTest: document.getElementById('btnTest'),
+      btnClearLog: document.getElementById('btnClearLog'),
+      btnCopyLog: document.getElementById('btnCopyLog'),
+      settingCamera: document.getElementById('settingCamera'),
+      settingWidth: document.getElementById('settingWidth'),
+      settingHeight: document.getElementById('settingHeight'),
+      settingFPS: document.getElementById('settingFPS'),
+      settingSpeed: document.getElementById('settingSpeed'),
+      settingRamp: document.getElementById('settingRamp'),
+      settingPinchBoost: document.getElementById('settingPinchBoost'),
+      settingDebounce: document.getElementById('settingDebounce'),
+      settingBackend: document.getElementById('settingBackend'),
+      settingInvert: document.getElementById('settingInvert'),
+      settingMirror: document.getElementById('settingMirror'),
+      settingNoDownload: document.getElementById('settingNoDownload'),
+      speedValue: document.getElementById('speedValue'),
+      rampValue: document.getElementById('rampValue'),
+      pinchBoostValue: document.getElementById('pinchBoostValue'),
+    };
+
+    // Initialize gesture list
+    function renderGestureList() {
+      elements.gestureList.innerHTML = GESTURES.map(g => `
+        <div class="gesture-item" data-gesture="${g.id}">
+          <span class="gesture-icon">${g.icon}</span>
+          <div class="gesture-info">
+            <div class="gesture-name">${g.name}</div>
+            <div class="gesture-desc">${g.desc}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Logging
+    function addLog(level, message) {
+      const time = new Date().toLocaleTimeString();
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      entry.innerHTML = `
+        <span class="log-time">${time}</span>
+        <span class="log-level ${level}">${level.toUpperCase()}</span>
+        <span class="log-message">${escapeHtml(message)}</span>
+      `;
+      elements.logContent.appendChild(entry);
+      elements.logContent.scrollTop = elements.logContent.scrollHeight;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // WebSocket connection
+    function connect() {
+      // We'll use a simple fetch-based API since we're in a webview
+      // The Python backend will expose HTTP endpoints
+      addLog('info', 'Connecting to backend...');
+
+      // Check if backend is running
+      fetch('http://localhost:8765/health')
+        .then(r => r.json())
+        .then(data => {
+          addLog('info', `Backend connected: ${data.status}`);
+          elements.backendName.textContent = data.backend || 'auto';
+          pollStatus();
+        })
+        .catch(err => {
+          addLog('error', `Backend not running: ${err.message}`);
+          addLog('info', 'Click "Start Scrolling" to launch the backend');
+        });
+    }
+
+    // Poll status from backend
+    function pollStatus() {
+      if (!isRunning) return;
+
+      fetch('http://localhost:8765/status')
+        .then(r => r.json())
+        .then(data => {
+          updateUI(data);
+          if (isRunning) {
+            setTimeout(pollStatus, 100);
+          }
+        })
+        .catch(err => {
+          addLog('error', `Status poll failed: ${err.message}`);
+          if (isRunning) {
+            setTimeout(pollStatus, 1000);
+          }
+        });
+    }
+
+    // Update UI from status data
+    function updateUI(data) {
+      // Status indicator
+      const status = data.running ? 'active' : (data.error ? 'error' : 'paused');
+      elements.statusIndicator.className = `indicator ${status}`;
+      elements.statusValue.textContent = data.running ? 'RUNNING' : (data.error ? 'ERROR' : 'PAUSED');
+      elements.statusValue.className = `status-value ${status}`;
+
+      // Gesture
+      const gestureMap = {
+        'SCROLL_DOWN': 'scroll_down',
+        'SCROLL_UP': 'scroll_up',
+        'FIST': 'fist',
+        'OPEN_HAND': 'open_hand',
+        'NONE': 'none'
+      };
+      const gestureId = gestureMap[data.gesture] || 'none';
+      elements.currentGesture.textContent = data.gesture || 'none';
+
+      // Update gesture list active state
+      document.querySelectorAll('.gesture-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.gesture === gestureId);
+      });
+
+      // Speed
+      const speed = data.speed || 0;
+      elements.currentSpeed.textContent = `${speed.toFixed(1)} n/s`;
+      elements.metricSpeed.innerHTML = `${speed.toFixed(1)}<span class="metric-unit"> n/s</span>`;
+      const speedPct = Math.min(100, (speed / 50) * 100);
+      elements.speedBar.style.width = `${speedPct}%`;
+
+      // Pinch boost
+      const boost = data.boost || 1.0;
+      elements.pinchBoost.textContent = `${boost.toFixed(1)}x`;
+      elements.metricPinch.textContent = `${Math.round((boost - 1) * 100)}%`;
+      elements.pinchBar.style.width = `${Math.min(100, (boost - 1) * 100)}%`;
+
+      // FPS
+      const fps = data.fps || 0;
+      elements.currentFPS.textContent = fps.toFixed(1);
+      elements.metricFPS.innerHTML = `${fps.toFixed(1)}<span class="metric-unit"> fps</span>`;
+      elements.fpsBar.style.width = `${Math.min(100, (fps / 60) * 100)}%`;
+
+      // Total notches
+      elements.metricNotches.textContent = data.total_notches || 0;
+
+      // Backend
+      if (data.backend) {
+        elements.backendName.textContent = data.backend;
+      }
+
+      // Preview frame
+      if (previewEnabled && data.frame) {
+        drawFrame(data.frame);
+      }
+    }
+
+    // Draw camera frame to canvas
+    function drawFrame(frameData) {
+      const ctx = elements.previewCanvas.getContext('2d');
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, elements.previewCanvas.width, elements.previewCanvas.height);
+      };
+      img.src = frameData; // base64 data URL
+    }
+
+    // Settings change handlers
+    function setupSettings() {
+      elements.settingSpeed.addEventListener('input', () => {
+        elements.speedValue.textContent = parseFloat(elements.settingSpeed.value).toFixed(1);
+      });
+      elements.settingRamp.addEventListener('input', () => {
+        elements.rampValue.textContent = parseFloat(elements.settingRamp.value).toFixed(1) + 's';
+      });
+      elements.settingPinchBoost.addEventListener('input', () => {
+        elements.pinchBoostValue.textContent = parseFloat(elements.settingPinchBoost.value).toFixed(1) + 'x';
+      });
+    }
+
+    // Get current settings
+    function getSettings() {
+      return {
+        camera: parseInt(elements.settingCamera.value) || 0,
+        width: parseInt(elements.settingWidth.value) || 640,
+        height: parseInt(elements.settingHeight.value) || 480,
+        fps: parseInt(elements.settingFPS.value) || 30,
+        speed: parseFloat(elements.settingSpeed.value) || 5.0,
+        ramp: parseFloat(elements.settingRamp.value) || 0.6,
+        pinch_boost: parseFloat(elements.settingPinchBoost.value) || 2.5,
+        debounce: parseInt(elements.settingDebounce.value) || 3,
+        backend: elements.settingBackend.value,
+        invert: elements.settingInvert.checked,
+        mirror: elements.settingMirror.checked,
+        no_download: elements.settingNoDownload.checked,
+        preview: previewEnabled,
+      };
+    }
+
+    // Start backend
+    async function startBackend() {
+      const settings = getSettings();
+      elements.btnStart.disabled = true;
+      elements.btnStart.querySelector('span').textContent = 'Starting...';
+      addLog('info', 'Starting hand scroll backend...');
+
+      try {
+        const response = await fetch('http://localhost:8765/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(settings),
+        });
+        const data = await response.json();
+
+        if (data.success) {
+          isRunning = true;
+          elements.btnStart.disabled = true;
+          elements.btnStop.disabled = false;
+          elements.btnStart.querySelector('span').textContent = 'Start Scrolling';
+          addLog('info', 'Backend started successfully');
+          pollStatus();
+
+          if (previewEnabled) {
+            elements.previewPlaceholder.classList.add('hidden');
+          }
+        } else {
+          throw new Error(data.error || 'Failed to start');
+        }
+      } catch (err) {
+        addLog('error', `Failed to start: ${err.message}`);
+        elements.btnStart.disabled = false;
+        elements.btnStart.querySelector('span').textContent = 'Start Scrolling';
+      }
+    }
+
+    // Stop backend
+    async function stopBackend() {
+      elements.btnStop.disabled = true;
+      elements.btnStop.querySelector('span').textContent = 'Stopping...';
+      addLog('info', 'Stopping backend...');
+
+      try {
+        await fetch('http://localhost:8765/stop', { method: 'POST' });
+        isRunning = false;
+        elements.btnStart.disabled = false;
+        elements.btnStop.disabled = true;
+        elements.btnStop.querySelector('span').textContent = 'Stop';
+        addLog('info', 'Backend stopped');
+
+        elements.previewPlaceholder.classList.remove('hidden');
+        const ctx = elements.previewCanvas.getContext('2d');
+        ctx.clearRect(0, 0, elements.previewCanvas.width, elements.previewCanvas.height);
+      } catch (err) {
+        addLog('error', `Failed to stop: ${err.message}`);
+        elements.btnStop.disabled = false;
+        elements.btnStop.querySelector('span').textContent = 'Stop';
+      }
+    }
+
+    // Test backend
+    async function testBackend() {
+      addLog('info', 'Testing scroll backend...');
+      elements.btnTest.disabled = true;
+
+      try {
+        const response = await fetch('http://localhost:8765/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ backend: elements.settingBackend.value }),
+        });
+        const data = await response.json();
+
+        if (data.success) {
+          addLog('info', `Backend test passed: ${data.message}`);
+        } else {
+          addLog('error', `Backend test failed: ${data.error}`);
+        }
+      } catch (err) {
+        addLog('error', `Test request failed: ${err.message}`);
+      } finally {
+        elements.btnTest.disabled = false;
+      }
+    }
+
+    // Toggle preview
+    function togglePreview() {
+      previewEnabled = !previewEnabled;
+      elements.previewToggle.classList.toggle('active', previewEnabled);
+      elements.previewToggle.querySelector('span').textContent = previewEnabled ? 'Hide' : 'Show';
+
+      if (previewEnabled) {
+        elements.previewPlaceholder.classList.add('hidden');
+        addLog('info', 'Preview enabled');
+      } else {
+        elements.previewPlaceholder.classList.remove('hidden');
+        const ctx = elements.previewCanvas.getContext('2d');
+        ctx.clearRect(0, 0, elements.previewCanvas.width, elements.previewCanvas.height);
+        addLog('info', 'Preview disabled');
+      }
+
+      // If running, restart with new preview setting
+      if (isRunning) {
+        stopBackend();
+        setTimeout(startBackend, 500);
+      }
+    }
+
+    // Log actions
+    function clearLog() {
+      elements.logContent.innerHTML = '';
+    }
+
+    function copyLog() {
+      const text = Array.from(elements.logContent.querySelectorAll('.log-entry'))
+        .map(e => e.textContent)
+        .join('\n');
+      navigator.clipboard.writeText(text).then(() => {
+        addLog('info', 'Log copied to clipboard');
+      });
+    }
+
+    // Event listeners
+    elements.btnStart.addEventListener('click', startBackend);
+    elements.btnStop.addEventListener('click', stopBackend);
+    elements.btnTest.addEventListener('click', testBackend);
+    elements.previewToggle.addEventListener('click', togglePreview);
+    elements.btnClearLog.addEventListener('click', clearLog);
+    elements.btnCopyLog.addEventListener('click', copyLog);
+
+    // Initialize
+    renderGestureList();
+    setupSettings();
+    connect();
+
+    // Handle window close
+    window.addEventListener('beforeunload', () => {
+      if (isRunning) {
+        fetch('http://localhost:8765/stop', { method: 'POST', keepalive: true });
+      }
+    });
+  </script>
+</body>
+</html>

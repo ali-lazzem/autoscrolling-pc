@@ -1,0 +1,8 @@
+# Core runtime
+mediapipe>=0.10.14
+opencv-python>=4.9
+numpy>=1.24
+
+# Fallback scroll backend for X11, macOS and Windows.
+# Linux uses /dev/uinput by default, so this is optional there.
+pyautogui>=0.9.54
